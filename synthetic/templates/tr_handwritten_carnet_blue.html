@@ -1,0 +1,63 @@
+{% extends "_base.html" %}
+{% block extra_css %}
+  .carnet { border: 3px double #2b2b2b; padding: 26px; min-height: 1620px; background: #fffdf8; }
+  .printed { font-family: 'DejaVu Serif', Georgia, serif; color: #222; }
+  .ink {
+    font-family: 'Caveat', 'Kalam', 'Segoe Script', cursive;
+    color: #16378c;
+    font-size: 24px;
+    font-weight: 600;
+    display: inline-block;
+    transform: rotate(-1.2deg);
+  }
+  .dotted-field { border-bottom: 1.5px dotted #444; padding: 2px 8px; min-width: 240px; display: inline-block; }
+  table { width: 100%; border-collapse: collapse; margin: 20px 0; }
+  th { border: 1.5px solid #333; background: #f4f1ea; padding: 8px; font-family: 'DejaVu Serif', Georgia, serif; }
+  td { border: 1px solid #666; padding: 11px 9px; height: 48px; }
+  .tot-carnet { width: 48%; margin-left: auto; }
+{% endblock %}
+{% block content %}
+<div class="carnet">
+  <div style="display:flex;justify-content:space-between;border-bottom:2px solid #333;padding-bottom:14px;margin-bottom:18px">
+    <div class="printed">
+      <strong style="font-size:20px">{{ page.supplier.name }}</strong><br/>
+      {{ supplier_address }}<br/>
+      M.F : <span class="ink">{{ page.supplier.matricule_fiscal }}</span>
+    </div>
+    <div style="text-align:right" class="printed">
+      <div style="font-size:26px;font-weight:800">{{ title }}</div>
+      <div>N° <span class="dotted-field"><span class="ink">{{ page.invoice_number }}</span></span></div>
+      <div>Le <span class="dotted-field"><span class="ink">{{ page.invoice_date }}</span></span></div>
+    </div>
+  </div>
+  <div class="printed" style="margin-bottom:18px;line-height:2.1">
+    Doit à M. / Sté : <span class="dotted-field" style="min-width:520px"><span class="ink">{{ page.customer.name }}</span></span><br/>
+    Matricule Fiscal Client : <span class="dotted-field"><span class="ink">{{ page.customer.matricule_fiscal }}</span></span>
+  </div>
+  <table>
+    <thead><tr><th>Quantité</th><th>Désignation</th><th>P.U. HT</th><th>TVA %</th><th>Montant HT</th></tr></thead>
+    <tbody>
+      {% for line in page.lines %}
+      <tr>
+        <td class="num"><span class="ink">{{ line.quantity }}</span></td>
+        <td><span class="ink">{{ line.description }}</span></td>
+        <td class="num"><span class="ink">{{ line.unit_price_ht }}</span></td>
+        <td class="num"><span class="ink">{{ line.tva_rate }}%</span></td>
+        <td class="num"><span class="ink">{{ line.line_total_ht }}</span></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% if is_last_page %}
+  <table class="tot-carnet">
+    {% if not is_ttc_only %}
+    <tr><td class="printed">Total HT</td><td class="num"><span class="ink">{{ page.totals.total_ht_net }}</span></td></tr>
+    <tr><td class="printed">Total TVA</td><td class="num"><span class="ink">{{ page.totals.total_tva }}</span></td></tr>
+    <tr><td class="printed">Droit de Timbre</td><td class="num"><span class="ink">{{ page.totals.timbre_fiscal }}</span></td></tr>
+    {% endif %}
+    <tr><td class="printed"><strong>TOTAL ({{ currency_label }})</strong></td><td class="num"><span class="ink" style="font-weight:700">{{ page.totals.total_ttc }}</span></td></tr>
+  </table>
+  {% if page.tva_suspension_ref %}<div class="suspension-box"><span class="ink">{{ page.tva_suspension_ref }}</span></div>{% endif %}
+  {% endif %}
+</div>
+{% endblock %}

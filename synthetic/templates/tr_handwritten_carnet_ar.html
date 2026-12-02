@@ -1,0 +1,50 @@
+{% extends "_base.html" %}
+{% block extra_css %}
+  .book { border: 2px solid #1a237e; padding: 24px; background: #fcfcff; min-height: 1620px; }
+  .ink-ar { font-family: 'Aref Ruqaa', 'Kalam', 'Caveat', cursive; color: #0b2c75; font-size: 22px; transform: rotate(0.9deg); display: inline-block; }
+  table { width: 100%; border-collapse: collapse; margin: 18px 0; }
+  th { border: 1.5px solid #1a237e; background: #e8eaf6; padding: 7px; }
+  td { border: 1px solid #7986cb; padding: 10px 8px; height: 46px; }
+{% endblock %}
+{% block content %}
+<div class="book">
+  <div style="display:flex;justify-content:space-between;border-bottom:2px solid #1a237e;padding-bottom:12px;margin-bottom:16px">
+    <div>
+      <strong style="font-size:19px">{{ page.supplier.name }}</strong><br/>
+      {{ supplier_address }}<br/>
+      MF / المعرف الجبائي : <span class="ink-ar">{{ page.supplier.matricule_fiscal }}</span>
+    </div>
+    <div style="text-align:right">
+      <div style="font-size:23px;font-weight:800;color:#1a237e">{{ title }}</div>
+      <div>رقم / N° : <span class="ink-ar">{{ page.invoice_number }}</span></div>
+      <div>التاريخ / Date : <span class="ink-ar">{{ page.invoice_date }}</span></div>
+    </div>
+  </div>
+  <div style="margin-bottom:16px">
+    الحريف / Client : <span class="ink-ar">{{ page.customer.name }}</span> — MF : <span class="ink-ar">{{ page.customer.matricule_fiscal }}</span>
+  </div>
+  <table>
+    <thead><tr><th>البيان / Désignation</th><th>الكمية / Qté</th><th>السعر / PU</th><th>TVA %</th><th>المبلغ / HT</th></tr></thead>
+    <tbody>
+      {% for line in page.lines %}
+      <tr>
+        <td><span class="ink-ar">{{ line.description }}</span></td>
+        <td class="num"><span class="ink-ar">{{ line.quantity }}</span></td>
+        <td class="num"><span class="ink-ar">{{ line.unit_price_ht }}</span></td>
+        <td class="num"><span class="ink-ar">{{ line.tva_rate }}%</span></td>
+        <td class="num"><span class="ink-ar">{{ line.line_total_ht }}</span></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% if is_last_page %}
+  <table style="width:52%;margin-left:auto">
+    <tr><td>Total HT / المجموع دون أداء</td><td class="num"><span class="ink-ar">{{ page.totals.total_ht_net }}</span></td></tr>
+    <tr><td>TVA / الأداء</td><td class="num"><span class="ink-ar">{{ page.totals.total_tva }}</span></td></tr>
+    <tr><td>Timbre / الطابع الجبائي</td><td class="num"><span class="ink-ar">{{ page.totals.timbre_fiscal }}</span></td></tr>
+    <tr><td><strong>TTC / المجموع الجملي ({{ currency_label }})</strong></td><td class="num"><span class="ink-ar" style="font-weight:700">{{ page.totals.total_ttc }}</span></td></tr>
+  </table>
+  {% if page.tva_suspension_ref %}<div class="suspension-box"><span class="ink-ar">{{ page.tva_suspension_ref }}</span></div>{% endif %}
+  {% endif %}
+</div>
+{% endblock %}

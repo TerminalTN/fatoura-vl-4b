@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="{{ 'ar' if rtl|default(false) else 'fr' }}" dir="{{ 'rtl' if rtl|default(false) else 'ltr' }}">
+<head>
+  <meta charset="utf-8" />
+  {% if is_handwritten %}
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Aref+Ruqaa:wght@400;700&family=Caveat:wght@500;700&family=Kalam:wght@400;700&family=Patrick+Hand&family=Reenie+Beanie&display=swap" rel="stylesheet" />
+  {% endif %}
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 36px 44px;
+      width: 1240px;
+      min-height: 1754px;
+      background: #ffffff;
+      color: #1a1a1a;
+      font-family: {{ font_family|default("'DejaVu Sans', 'Segoe UI', Tahoma, Arial, sans-serif")|safe }};
+      font-size: {{ base_font_size|default("15px") }};
+      line-height: 1.45;
+    }
+    .num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+    [dir="rtl"] .num { text-align: left; direction: ltr; unicode-bidi: embed; }
+    .muted { color: #555; font-size: 0.9em; }
+    .badge-page { font-size: 13px; color: #444; font-weight: 600; }
+    .suspension-box {
+      margin-top: 16px;
+      padding: 10px 14px;
+      border: 1.5px dashed #444;
+      background: #fafafa;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .continue-note {
+      margin-top: 28px;
+      text-align: right;
+      font-style: italic;
+      color: #555;
+      border-top: 1px dashed #888;
+      padding-top: 10px;
+    }
+    {% block extra_css %}{% endblock %}
+  </style>
+</head>
+<body>
+  {% block content %}{% endblock %}
+</body>
+</html>

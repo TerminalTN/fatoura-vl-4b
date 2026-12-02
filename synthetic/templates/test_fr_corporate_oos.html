@@ -1,0 +1,53 @@
+{% extends "_base.html" %}
+{% block extra_css %}
+  .corp-wrap { display: flex; gap: 26px; }
+  .sidebar { width: 28%; background: #004d40; color: #fff; padding: 22px 18px; min-height: 1620px; }
+  .main { width: 72%; }
+  table { width: 100%; border-collapse: collapse; margin: 18px 0; }
+  th { background: #e0f2f1; color: #004d40; border-bottom: 2px solid #004d40; padding: 8px; text-align: left; }
+  td { border-bottom: 1px solid #b2dfdb; padding: 8px; }
+  .ttc-bar { background: #004d40; color: #fff; padding: 12px 16px; display: flex; justify-content: space-between; font-size: 18px; font-weight: 800; }
+{% endblock %}
+{% block content %}
+<div class="corp-wrap">
+  <div class="sidebar">
+    <div style="font-size:24px;font-weight:800;margin-bottom:20px">{{ title }}</div>
+    <div style="margin-bottom:14px"><small>NUMÉRO</small><br/><strong>{{ page.invoice_number }}</strong></div>
+    <div style="margin-bottom:14px"><small>DATE</small><br/><strong>{{ page.invoice_date }}</strong></div>
+    <div style="margin-bottom:14px"><small>DEVISE</small><br/><strong>{{ currency_label }}</strong></div>
+    <div style="margin-bottom:24px"><small>PAGINATION</small><br/><strong>Page {{ page.page_number }} / {{ page.total_pages }}</strong></div>
+    <hr style="border-color:rgba(255,255,255,0.25)"/>
+    <div style="margin-top:18px"><small>ÉMETTEUR</small><br/><strong>{{ page.supplier.name }}</strong><br/>{{ supplier_address }}{% if supplier_tel %}<br/>Tél : {{ supplier_tel }}{% endif %}{% if page.supplier.matricule_fiscal %}<br/>MF : {{ page.supplier.matricule_fiscal }}{% if show_rc_beside_mf %}<br/>R.C. : {{ supplier_rc }}{% endif %}{% elif supplier_rc %}<br/>R.C. : {{ supplier_rc }}<br/>RIB : {{ supplier_rib }}{% endif %}</div>
+  </div>
+  <div class="main">
+    <div style="border:1px solid #004d40;padding:14px;margin-bottom:18px">
+      <div class="muted">DESTINATAIRE</div>
+      <strong>{{ page.customer.name }}</strong><br/>{{ customer_address }}{% if page.customer.matricule_fiscal %}<br/>MF Client : {{ page.customer.matricule_fiscal }}{% endif %}
+    </div>
+    <table>
+      <thead><tr><th>Description</th><th class="num">Qté</th><th class="num">PU HT</th><th class="num">Rem.</th><th>FODEC</th><th class="num">TVA</th><th class="num">Total HT</th></tr></thead>
+      <tbody>
+        {% for line in page.lines %}
+        <tr><td>{{ line.description }}</td><td class="num">{{ line.quantity }}</td><td class="num">{{ line.unit_price_ht }}</td><td class="num">{{ line.discount }}</td><td>{{ "1%" if line.fodec_applicable else "-" }}</td><td class="num">{{ line.tva_rate }}%</td><td class="num">{{ line.line_total_ht }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% if is_last_page %}
+    <table>
+      <thead><tr><th>Taux TVA</th><th class="num">Base HT</th><th class="num">TVA</th></tr></thead>
+      <tbody>{% for row in page.tva_breakdown %}<tr><td>{{ row.tva_rate }}%</td><td class="num">{{ row.base_ht }}</td><td class="num">{{ row.tva_amount }}</td></tr>{% endfor %}</tbody>
+    </table>
+    <table style="width:62%;margin-left:auto">
+      <tr><td>Total HT Brut</td><td class="num">{{ page.totals.total_ht_brut }}</td></tr>
+      <tr><td>Remise Globale</td><td class="num">{{ page.totals.remise_globale }}</td></tr>
+      <tr><td>Total HT Net</td><td class="num">{{ page.totals.total_ht_net }}</td></tr>
+      <tr><td>FODEC</td><td class="num">{{ page.totals.total_fodec }}</td></tr>
+      <tr><td>Total TVA</td><td class="num">{{ page.totals.total_tva }}</td></tr>
+      {% if not hide_timbre_row %}<tr><td>Timbre Fiscal</td><td class="num">{{ page.totals.timbre_fiscal }}</td></tr>{% endif %}
+    </table>
+    <div class="ttc-bar"><span>TOTAL TTC ({{ currency_label }})</span><span>{{ page.totals.total_ttc }}</span></div>
+    {% if page.tva_suspension_ref %}<div class="suspension-box">{{ page.tva_suspension_ref }}</div>{% endif %}
+    {% else %}<div class="continue-note">Suite page {{ page.page_number + 1 }}...</div>{% endif %}
+  </div>
+</div>
+{% endblock %}

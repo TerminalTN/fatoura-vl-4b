@@ -1,0 +1,47 @@
+{% extends "_base.html" %}
+{% set rtl = true %}
+{% set font_family = "'Tahoma', 'Segoe UI', 'DejaVu Sans', sans-serif" %}
+{% block extra_css %}
+  .card-top { border-right: 8px solid #00695c; background: #f1f8f6; padding: 18px 22px; display: flex; justify-content: space-between; margin-bottom: 20px; }
+  table { width: 100%; border-collapse: collapse; margin-bottom: 18px; }
+  th { background: #00695c; color: #fff; padding: 8px; }
+  td { border-bottom: 1px solid #80cbc4; padding: 8px; }
+  .tot-em { background: #004d40; color: #fff; font-weight: 800; font-size: 16px; }
+{% endblock %}
+{% block content %}
+  <div class="card-top">
+    <div>
+      <strong style="font-size:21px;color:#004d40">{{ page.supplier.name }}</strong><br/>{{ supplier_address }}<br/>
+      <strong>المعرف الجبائي (MF) :</strong> <span dir="ltr">{{ page.supplier.matricule_fiscal }}</span>
+    </div>
+    <div style="text-align:left">
+      <div style="font-size:24px;font-weight:800">{{ title }}</div>
+      <div>رقم : <strong dir="ltr">{{ page.invoice_number }}</strong></div>
+      <div>تاريخ : <strong dir="ltr">{{ page.invoice_date }}</strong></div>
+    </div>
+  </div>
+  <div style="margin-bottom:16px"><strong>الحريف / Client :</strong> {{ page.customer.name }} — MF : <span dir="ltr">{{ page.customer.matricule_fiscal }}</span></div>
+  <table>
+    <thead><tr><th>البيان / Désignation</th><th>الكمية</th><th>السعر الفردي</th><th>تخفيض</th><th>FODEC</th><th>TVA %</th><th>الصافي</th></tr></thead>
+    <tbody>
+      {% for line in page.lines %}
+      <tr><td>{{ line.description }}</td><td class="num">{{ line.quantity }}</td><td class="num">{{ line.unit_price_ht }}</td><td class="num">{{ line.discount }}</td><td style="text-align:center">{{ "1%" if line.fodec_applicable else "-" }}</td><td class="num">{{ line.tva_rate }}%</td><td class="num">{{ line.line_total_ht }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% if is_last_page %}
+  <div style="display:flex;justify-content:space-between;gap:20px">
+    <table style="width:46%"><thead><tr><th>TVA %</th><th>القاعدة</th><th>الأداء</th></tr></thead><tbody>{% for row in page.tva_breakdown %}<tr><td class="num">{{ row.tva_rate }}%</td><td class="num">{{ row.base_ht }}</td><td class="num">{{ row.tva_amount }}</td></tr>{% endfor %}</tbody></table>
+    <table style="width:49%">
+      <tr><td>HT Brut / الخام</td><td class="num">{{ page.totals.total_ht_brut }}</td></tr>
+      <tr><td>Remise / تخفيض</td><td class="num">{{ page.totals.remise_globale }}</td></tr>
+      <tr><td>HT Net / الصافي</td><td class="num">{{ page.totals.total_ht_net }}</td></tr>
+      <tr><td>FODEC</td><td class="num">{{ page.totals.total_fodec }}</td></tr>
+      <tr><td>TVA / الأداء</td><td class="num">{{ page.totals.total_tva }}</td></tr>
+      <tr><td>Timbre / الطابع</td><td class="num">{{ page.totals.timbre_fiscal }}</td></tr>
+      <tr class="tot-em"><td>المجموع الجملي TTC ({{ currency_label }})</td><td class="num">{{ page.totals.total_ttc }}</td></tr>
+    </table>
+  </div>
+  {% if page.tva_suspension_ref %}<div class="suspension-box">{{ page.tva_suspension_ref }}</div>{% endif %}
+  {% endif %}
+{% endblock %}

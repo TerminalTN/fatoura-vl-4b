@@ -1,0 +1,39 @@
+{% extends "_base.html" %}
+{% block extra_css %}
+  .souche { border: 3px solid #222; padding: 26px; background: #fffcf2; min-height: 1620px; }
+  .pen { font-family: 'Kalam', 'Patrick Hand', 'Caveat', cursive; color: #1d1d24; font-size: 22px; display: inline-block; transform: rotate(-1.4deg); }
+  table { width: 100%; border-collapse: collapse; margin: 20px 0; }
+  th { border: 1.5px solid #222; background: #ede6d6; padding: 8px; }
+  td { border: 1px solid #555; padding: 12px 9px; height: 50px; }
+{% endblock %}
+{% block content %}
+<div class="souche">
+  <div style="text-align:center;border-bottom:2px solid #222;padding-bottom:12px;margin-bottom:18px">
+    <div style="font-size:22px;font-weight:800">{{ page.supplier.name }}</div>
+    <div>{{ supplier_address }} — M.F. : <span class="pen">{{ page.supplier.matricule_fiscal }}</span></div>
+  </div>
+  <div style="display:flex;justify-content:space-between;margin-bottom:18px">
+    <div><strong>{{ title }} N° :</strong> <span class="pen">{{ page.invoice_number }}</span></div>
+    <div><strong>Date :</strong> <span class="pen">{{ page.invoice_date }}</span></div>
+  </div>
+  <div style="margin-bottom:16px">Client : <span class="pen">{{ page.customer.name }}</span> | MF : <span class="pen">{{ page.customer.matricule_fiscal }}</span></div>
+  <table>
+    <thead><tr><th>Désignation</th><th>Qté</th><th>PU</th><th>TVA</th><th>Total HT</th></tr></thead>
+    <tbody>
+      {% for line in page.lines %}
+      <tr><td><span class="pen">{{ line.description }}</span></td><td class="num"><span class="pen">{{ line.quantity }}</span></td><td class="num"><span class="pen">{{ line.unit_price_ht }}</span></td><td class="num"><span class="pen">{{ line.tva_rate }}%</span></td><td class="num"><span class="pen">{{ line.line_total_ht }}</span></td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% if is_last_page %}
+  <table style="width:46%;margin-left:auto">
+    {% if not is_ttc_only %}
+    <tr><td>Total HT</td><td class="num"><span class="pen">{{ page.totals.total_ht_net }}</span></td></tr>
+    <tr><td>TVA</td><td class="num"><span class="pen">{{ page.totals.total_tva }}</span></td></tr>
+    <tr><td>Timbre Fiscal</td><td class="num"><span class="pen">{{ page.totals.timbre_fiscal }}</span></td></tr>
+    {% endif %}
+    <tr><td><strong>NET TTC ({{ currency_label }})</strong></td><td class="num"><span class="pen" style="font-weight:800">{{ page.totals.total_ttc }}</span></td></tr>
+  </table>
+  {% endif %}
+</div>
+{% endblock %}

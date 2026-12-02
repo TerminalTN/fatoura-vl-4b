@@ -1,0 +1,62 @@
+{% extends "_base.html" %}
+{% block extra_css %}
+  .head-strip { border-top: 8px solid #1b5e20; border-bottom: 2px solid #1b5e20; padding: 14px 0; display: flex; justify-content: space-between; margin-bottom: 20px; }
+  table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
+  th { background: #e8f5e9; color: #1b5e20; border: 1px solid #66bb6a; padding: 8px; }
+  td { border: 1px solid #c8e6c9; padding: 8px; }
+  .tot-panel { width: 45%; margin-left: auto; border: 2px solid #1b5e20; }
+  .tot-panel td { border-bottom: 1px solid #c8e6c9; padding: 6px 10px; }
+  .grand { background: #1b5e20; color: #fff; font-weight: 800; font-size: 16px; }
+{% endblock %}
+{% block content %}
+  <div class="head-strip">
+    <div>
+      <strong style="font-size:21px;color:#1b5e20">{{ page.supplier.name }}</strong><br/>
+      {{ supplier_address }}<br/>
+      {% if supplier_tel %}<span class="muted">Tél : {{ supplier_tel }}{% if supplier_rib %} | RIB : {{ supplier_rib }}{% endif %}</span><br/>{% endif %}
+      {% if page.supplier.matricule_fiscal %}<strong>MF : {{ page.supplier.matricule_fiscal }}</strong>{% if show_rc_beside_mf %} — R.C. : {{ supplier_rc }}{% endif %}{% elif supplier_rc %}<span>R.C. : {{ supplier_rc }}</span>{% endif %}
+    </div>
+    <div style="text-align:right">
+      <div style="font-size:26px;font-weight:800">{{ title }}</div>
+      <div>Réf : <strong>{{ page.invoice_number }}</strong> — Date : {{ page.invoice_date }}</div>
+      <div class="badge-page">Page {{ page.page_number }} / {{ page.total_pages }}</div>
+    </div>
+  </div>
+  <div style="margin-bottom:18px;padding:10px 14px;background:#f5f9f5;border:1px solid #a5d6a7">
+    <strong>Client :</strong> {{ page.customer.name }} | {{ customer_address }}{% if page.customer.matricule_fiscal %} | <strong>MF :</strong> {{ page.customer.matricule_fiscal }}{% endif %}
+  </div>
+  <table>
+    <thead><tr><th>Désignation Industrielle</th><th>Qté</th><th>PU HT</th><th>Rem.</th><th>FODEC 1%</th><th>TVA</th><th>Net HT</th></tr></thead>
+    <tbody>
+      {% for line in page.lines %}
+      <tr>
+        <td>{{ line.description }}</td><td class="num">{{ line.quantity }}</td><td class="num">{{ line.unit_price_ht }}</td>
+        <td class="num">{{ line.discount }}</td><td style="text-align:center">{{ "1%" if line.fodec_applicable else "0%" }}</td>
+        <td class="num">{{ line.tva_rate }}%</td><td class="num">{{ line.line_total_ht }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% if is_last_page %}
+  <div style="display:flex;justify-content:space-between;align-items:flex-start">
+    <table style="width:50%">
+      <thead><tr><th>Taux TVA</th><th>Base HT</th><th>TVA</th></tr></thead>
+      <tbody>
+        {% for row in page.tva_breakdown %}<tr><td class="num">{{ row.tva_rate }}%</td><td class="num">{{ row.base_ht }}</td><td class="num">{{ row.tva_amount }}</td></tr>{% endfor %}
+        {% if tva_total_base %}<tr style="font-weight:700"><td>Total</td><td class="num">{{ tva_total_base }}</td><td class="num">{{ tva_total_amount }}</td></tr>{% endif %}
+      </tbody>
+    </table>
+    <table class="tot-panel">
+      <tr><td>Total HT Brut</td><td class="num">{{ page.totals.total_ht_brut }}</td></tr>
+      <tr><td>Remise Globale</td><td class="num">{{ page.totals.remise_globale }}</td></tr>
+      <tr><td>Total HT Net</td><td class="num">{{ page.totals.total_ht_net }}</td></tr>
+      <tr><td>Total FODEC (1%)</td><td class="num">{{ page.totals.total_fodec }}</td></tr>
+      {% if fodec_base_imposable %}<tr><td>Base Imposable</td><td class="num">{{ fodec_base_imposable }}</td></tr>{% endif %}
+      <tr><td>Total TVA (sur HT+FODEC)</td><td class="num">{{ page.totals.total_tva }}</td></tr>
+      {% if not hide_timbre_row %}<tr><td>Timbre Fiscal</td><td class="num">{{ page.totals.timbre_fiscal }}</td></tr>{% endif %}
+      <tr class="grand"><td>TOTAL TTC ({{ currency_label }})</td><td class="num">{{ page.totals.total_ttc }}</td></tr>
+    </table>
+  </div>
+  {% if page.tva_suspension_ref %}<div class="suspension-box">{{ page.tva_suspension_ref }}</div>{% endif %}
+  {% else %}<div class="continue-note">Suite page {{ page.page_number + 1 }}...</div>{% endif %}
+{% endblock %}

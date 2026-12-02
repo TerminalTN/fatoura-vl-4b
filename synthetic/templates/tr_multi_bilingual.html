@@ -1,0 +1,53 @@
+{% extends "_base.html" %}
+{% set base_font_size = "13.5px" %}
+{% block extra_css %}
+  .head { border: 2px solid #1565c0; padding: 12px 16px; display: flex; justify-content: space-between; margin-bottom: 14px; background: #e3f2fd; }
+  table { width: 100%; border-collapse: collapse; margin-bottom: 14px; }
+  th { background: #1565c0; color: #fff; padding: 6px; border: 1px solid #1565c0; font-size: 12.5px; }
+  td { border: 1px solid #90caf9; padding: 6px; }
+  .ttc { background: #0d47a1; color: #fff; font-weight: 800; }
+{% endblock %}
+{% block content %}
+  <div class="head">
+    <div>
+      <strong style="font-size:18px">{{ page.supplier.name }}</strong><br/>
+      {{ supplier_address }}<br/>MF / المعرف الجبائي : <strong>{{ page.supplier.matricule_fiscal }}</strong>
+    </div>
+    <div style="text-align:right">
+      <div style="font-size:21px;font-weight:800;color:#0d47a1">{{ title }}</div>
+      <div>N° {{ page.invoice_number }} | {{ page.invoice_date }}</div>
+      <div class="badge-page">Page / صفحة {{ page.page_number }} / {{ page.total_pages }}</div>
+    </div>
+  </div>
+  <div style="margin-bottom:12px"><strong>Client / الحريف :</strong> {{ page.customer.name }} — MF : {{ page.customer.matricule_fiscal }}</div>
+  <table>
+    <thead><tr><th>Désignation / البيان</th><th>Qté</th><th>PU HT</th><th>Rem.</th><th>FODEC</th><th>TVA%</th><th>HT Net</th></tr></thead>
+    <tbody>
+      {% for line in page.lines %}
+      <tr>
+        <td>{{ line.description }}</td><td class="num">{{ line.quantity }}</td><td class="num">{{ line.unit_price_ht }}</td>
+        <td class="num">{{ line.discount }}</td><td style="text-align:center">{{ "1%" if line.fodec_applicable else "-" }}</td>
+        <td class="num">{{ line.tva_rate }}%</td><td class="num">{{ line.line_total_ht }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% if is_last_page %}
+  <div style="display:flex;justify-content:space-between;gap:18px">
+    <table style="width:48%">
+      <thead><tr><th>TVA</th><th>Base HT</th><th>Montant TVA</th></tr></thead>
+      <tbody>{% for row in page.tva_breakdown %}<tr><td class="num">{{ row.tva_rate }}%</td><td class="num">{{ row.base_ht }}</td><td class="num">{{ row.tva_amount }}</td></tr>{% endfor %}</tbody>
+    </table>
+    <table style="width:48%">
+      <tr><td>HT Brut / الخام</td><td class="num">{{ page.totals.total_ht_brut }}</td></tr>
+      <tr><td>Remise / تخفيض</td><td class="num">{{ page.totals.remise_globale }}</td></tr>
+      <tr><td>HT Net / الصافي</td><td class="num">{{ page.totals.total_ht_net }}</td></tr>
+      <tr><td>FODEC</td><td class="num">{{ page.totals.total_fodec }}</td></tr>
+      <tr><td>TVA / الأداء</td><td class="num">{{ page.totals.total_tva }}</td></tr>
+      <tr><td>Timbre / الطابع</td><td class="num">{{ page.totals.timbre_fiscal }}</td></tr>
+      <tr class="ttc"><td>TOTAL TTC ({{ currency_label }})</td><td class="num">{{ page.totals.total_ttc }}</td></tr>
+    </table>
+  </div>
+  {% if page.tva_suspension_ref %}<div class="suspension-box">{{ page.tva_suspension_ref }}</div>{% endif %}
+  {% else %}<div class="continue-note">Suite page {{ page.page_number + 1 }} / {{ page.total_pages }} — يتبع</div>{% endif %}
+{% endblock %}
