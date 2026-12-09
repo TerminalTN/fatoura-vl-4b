@@ -1,0 +1,43 @@
+# Données confidentielles, Golden Set, synthétique et DuckDB (strictement hors-Git)
+data/
+*.duckdb
+*.duckdb.wal
+*.duckdb.tmp
+
+# Poids de modèles et archives lourdes
+*.gguf
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.tar
+*.tar.gz
+*.parquet
+
+# Python & environnements
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Notebooks checkpoints
+.ipynb_checkpoints/
+
+# Secrets & config locale
+.env
+.env.*
+!.env.example
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
