@@ -2,8 +2,8 @@
 
 **Fatoura-VL-4B** est un outil 100 % local d'extraction structurée (**`InvoiceTN`**) de factures tunisiennes en **TND (millimes exacts)**, combinant un Vision-Language Model compact (`4B` paramètres, format GGUF via `llama-server`) et une base analytique embarquée **DuckDB** (`DECIMAL(12,3)`), sans API externe ni serveur de base de données.
 
-- **Dernière version :** **`Fatoura-VL-4B v0.4`** (`Q4_K_M` `2,6 Go` CPU-first, `Q8_0` `4,3 Go`, `mmproj-f16.gguf` `641 Mo`)
-- **Poids GGUF précédents sur Hugging Face :** [`ABrini/fatoura-vl-4b-v0.2`](https://huggingface.co/ABrini/fatoura-vl-4b-v0.2) · [`ABrini/fatoura-vl-4b-v0.1`](https://huggingface.co/ABrini/fatoura-vl-4b-v0.1)
+- **Poids GGUF `v0.4` (recommandé) :** [`ABrini/fatoura-vl-4b-v0.4`](https://huggingface.co/ABrini/fatoura-vl-4b-v0.4) (`Q4_K_M` `2,6 Go` CPU-first, `Q8_0` `4,3 Go`, `mmproj-f16.gguf` `641 Mo`)
+- **Archives précédentes :** [`ABrini/fatoura-vl-4b-v0.2`](https://huggingface.co/ABrini/fatoura-vl-4b-v0.2) · [`ABrini/fatoura-vl-4b-v0.1`](https://huggingface.co/ABrini/fatoura-vl-4b-v0.1)
 
 ---
 
@@ -68,7 +68,12 @@ pip install -e ".[pdf,dev]"
 pytest -q
 ```
 
-### 2. Lancer `llama-server` en local (`Q4_K_M` CPU ou `Q8_0` GPU)
+### 2. Télécharger les poids GGUF depuis Hugging Face
+Téléchargez depuis [`ABrini/fatoura-vl-4b-v0.4`](https://huggingface.co/ABrini/fatoura-vl-4b-v0.4) :
+- **Un fichier modèle :** `fatoura-vl-4b-v0.4-Q4_K_M.gguf` (recommandé CPU, `2,6 Go`) **ou** `fatoura-vl-4b-v0.4-Q8_0.gguf` (haute précision GPU, `4,3 Go`)
+- **Le projecteur vision (obligatoire) :** `fatoura-vl-4b-v0.4-mmproj-f16.gguf` (`641 Mo`)
+
+### 3. Lancer `llama-server` en local (`Q4_K_M` CPU ou `Q8_0` GPU)
 ```bash
 llama-server \
   -m fatoura-vl-4b-v0.4-Q4_K_M.gguf \
@@ -81,7 +86,7 @@ llama-server \
 ```
 *(Avec GPU CUDA/Vulkan : ajouter `-ngl 99` et `Q8_0` si disponible. Sur CPU uniquement : `-ngl 0 -t 8`.)*
 
-### 3. Ingérer des factures PDF/images dans DuckDB & requêter
+### 4. Ingérer des factures PDF/images dans DuckDB & requêter
 ```bash
 # Ingérer un dossier de factures (1 fichier = 1 facture, 1-3 pages max)
 invoice-tn ingest ./mes_factures/ --model-version fatoura-vl-4b-v0.4-q4_k_m --max-side 1280
