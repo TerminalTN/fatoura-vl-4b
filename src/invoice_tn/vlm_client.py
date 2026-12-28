@@ -61,6 +61,109 @@ USER_PROMPT_TEMPLATE = (
     "(page {page_number}/{total_pages}) de la facture tunisienne."
 )
 
+USER_PROMPT_FAST_TEMPLATE = (
+    "MODE: RAPIDE (sans détail des lignes). "
+    "Extrais en JSON InvoiceTN les en-têtes, `totals` et `tva_breakdown` sur cette page "
+    "(page {page_number}/{total_pages}) de la facture tunisienne, "
+    'et laisse strictement `"lines": []` sans extraire le détail des articles.'
+)
+
+USER_PROMPT_SELF_CASCADE_TEMPLATE = (
+    "MODE: SELF_CORRECTION (Pass 2{mode_suffix}). "
+    "Page {page_number}/{total_pages} de la facture tunisienne.\n"
+    "Ta première extraction contient des anomalies détectées par le contrôle fiscal :\n"
+    "{diagnostics}\n\n"
+    "Brouillon Pass 1 :\n"
+    "{draft_json}\n\n"
+    "Indice OCR brut (peut contenir des erreurs — l'image fait toujours foi) :\n"
+    "{ocr_text}\n\n"
+    "Relis attentivement l'image à l'aide de ces indices et renvoie le JSON InvoiceTN exact "
+    "sans jamais inventer ni recalculer un montant absent ou différent de l'image."
+    "{fast_instruction}"
+)
+
+
+def build_user_prompt(
+    *,
+    page_number: int = 1,
+    total_pages: int = 1,
+    extract_lines: bool = True,
+) -> str:
+    """Build standard or fast-mode Pass 1 user prompt."""
+    tpl = USER_PROMPT_TEMPLATE if extract_lines else USER_PROMPT_FAST_TEMPLATE
+    return tpl.format(page_number=page_number, total_pages=total_pages)
+
+
+def _clip_head_tail(text: str, max_chars: int = 2200) -> str:
+    """Keep both document header (60%) and footer (40%) when clipping long OCR text."""
+    cleaned = (text or "").strip()
+    if not cleaned or len(cleaned) <= max_chars:
+        return cleaned
+    sep = "\n[...]\n"
+    budget = max(0, max_chars - len(sep))
+    head_len = int(budget * 0.60)
+    tail_len = budget - head_len
+    return f"{cleaned[:head_len].rstrip()}{sep}{cleaned[-tail_len:].lstrip()}"
+
+
+def _compact_draft_json(
+    draft_json: str,
+    *,
+    extract_lines: bool = True,
+    max_chars: int = 1800,
+) -> str:
+    """Compact Pass 1 draft JSON so headers, totals, and tva_breakdown are never truncated away."""
+    raw = (draft_json or "").strip()
+    if not raw:
+        return ""
+    try:
+        parsed = json.loads(raw)
+    except (json.JSONDecodeError, ValueError):
+        return raw[:max_chars]
+
+    if isinstance(parsed, dict):
+        has_lines = isinstance(parsed.get("lines"), list) and len(parsed["lines"]) > 0
+        if has_lines and (not extract_lines or len(raw) > max_chars):
+            parsed = {**parsed, "lines": []}
+            return json.dumps(parsed, ensure_ascii=False, separators=(",", ":"))[:max_chars]
+        if len(raw) > max_chars:
+            return json.dumps(parsed, ensure_ascii=False, separators=(",", ":"))[:max_chars]
+        return raw
+    return raw[:max_chars]
+
+
+def build_self_cascade_prompt(
+    *,
+    draft_json: str,
+    diagnostics: list[str] | str,
+    ocr_text: str,
+    page_number: int = 1,
+    total_pages: int = 1,
+    extract_lines: bool = True,
+) -> str:
+    """Build Pass 2 Self-Cascade prompt combining draft JSON, Harness diagnostics, and OCR hint."""
+    if isinstance(diagnostics, str):
+        diag_block = diagnostics.strip() or "- ANOMALIE_GENERALE"
+    else:
+        diag_block = "\n".join(f"- {d}" for d in diagnostics if d.strip()) or "- ANOMALIE_GENERALE"
+    ocr_clipped = _clip_head_tail(ocr_text, max_chars=2200) or "(aucun texte OCR disponible)"
+    draft_compacted = _compact_draft_json(draft_json, extract_lines=extract_lines, max_chars=1800)
+    mode_suffix = "" if extract_lines else " — RAPIDE sans lines"
+    fast_instruction = (
+        ""
+        if extract_lines
+        else ' Mode rapide : laisse strictement `"lines": []`.'
+    )
+    return USER_PROMPT_SELF_CASCADE_TEMPLATE.format(
+        mode_suffix=mode_suffix,
+        page_number=page_number,
+        total_pages=total_pages,
+        diagnostics=diag_block,
+        draft_json=draft_compacted,
+        ocr_text=ocr_clipped,
+        fast_instruction=fast_instruction,
+    )
+
 _JSON_FENCE_RE = re.compile(r"```(?:json)?\s*(\{.*\})\s*```", flags=re.DOTALL | re.IGNORECASE)
 _THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", flags=re.DOTALL | re.IGNORECASE)
 
@@ -105,7 +208,7 @@ class VLMClient:
         api_key: str = "not-needed",
         timeout_s: float = 180.0,
         temperature: float = 0.0,
-        max_tokens: int = 2048,
+        max_tokens: int = 3072,
         use_json_schema: bool = True,
         reasoning_effort: str | None = "none",
         image_first: bool = True,
@@ -140,13 +243,20 @@ class VLMClient:
         *,
         page_number: int,
         total_pages: int,
+        extract_lines: bool = True,
+        user_text_override: str | None = None,
     ) -> dict[str, Any]:
         b64 = base64.b64encode(image_png).decode("ascii")
         text_part = {
             "type": "text",
-            "text": USER_PROMPT_TEMPLATE.format(
-                page_number=page_number,
-                total_pages=total_pages,
+            "text": (
+                user_text_override
+                if user_text_override is not None
+                else build_user_prompt(
+                    page_number=page_number,
+                    total_pages=total_pages,
+                    extract_lines=extract_lines,
+                )
             ),
         }
         image_part = {
@@ -202,14 +312,48 @@ class VLMClient:
         *,
         page_number: int = 1,
         total_pages: int = 1,
+        extract_lines: bool = True,
     ) -> ExtractionResult:
         """Send one normalized PNG page to the VLM and validate against InvoiceTN."""
-        t0 = time.perf_counter()
         payload = self._build_payload(
             image_png,
             page_number=page_number,
             total_pages=total_pages,
+            extract_lines=extract_lines,
         )
+        return self._execute_payload(payload)
+
+    def extract_page_self_cascade(
+        self,
+        image_png: bytes,
+        *,
+        draft_json: str,
+        diagnostics: list[str] | str,
+        ocr_text: str,
+        page_number: int = 1,
+        total_pages: int = 1,
+        extract_lines: bool = True,
+    ) -> ExtractionResult:
+        """Run Pass 2 Self-Cascade extraction on one page using Harness diagnostics + OCR hint."""
+        prompt = build_self_cascade_prompt(
+            draft_json=draft_json,
+            diagnostics=diagnostics,
+            ocr_text=ocr_text,
+            page_number=page_number,
+            total_pages=total_pages,
+            extract_lines=extract_lines,
+        )
+        payload = self._build_payload(
+            image_png,
+            page_number=page_number,
+            total_pages=total_pages,
+            extract_lines=extract_lines,
+            user_text_override=prompt,
+        )
+        return self._execute_payload(payload)
+
+    def _execute_payload(self, payload: dict[str, Any]) -> ExtractionResult:
+        t0 = time.perf_counter()
         body = self._post_chat(payload)
         latency_ms = (time.perf_counter() - t0) * 1000.0
 

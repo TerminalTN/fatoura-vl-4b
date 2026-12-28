@@ -12,6 +12,8 @@ from invoice_tn.schema import (
     PartyInfo,
     TvaBreakdownItem,
     aggregate_pages,
+    check_mf_mod23,
+    compute_mf_mod23_key,
     normalize_mf,
     parse_invoice_month,
 )
@@ -215,3 +217,24 @@ def test_v0_2_tva_breakdown_drops_null_rate_and_aggregate_blocks_avoir_contamina
     assert agg.out_of_scope_reason is None
     assert agg.totals.previous_balance == "-0.065"
     assert agg.totals.total_ttc == "54.435"
+
+
+def test_v0_3_mf_mod23_validation_and_rtl_o_normalization() -> None:
+    key = compute_mf_mod23_key("1234567")
+    res_ok = check_mf_mod23(f"1234567/{key}/A/M/000")
+    assert res_ok.valid is True
+    assert res_ok.expected_key == key
+
+    wrong_key = "A" if key != "A" else "B"
+    res_bad = check_mf_mod23(f"1234567/{wrong_key}/A/M/000")
+    assert res_bad.valid is False
+    assert res_bad.expected_key == key
+    assert res_bad.actual_key == wrong_key
+
+    # Short 7-digit+key and RTL OOO prefix tolerance
+    short_key = compute_mf_mod23_key("1739051")
+    assert normalize_mf(f"1739051{short_key}") == f"1739051{short_key}"
+    assert check_mf_mod23(f"1739051{short_key}").valid is True
+    assert normalize_mf("OOOMA1360534M") == "1360534/M/A/M/000"
+    assert check_mf_mod23(None).valid is None
+    assert check_mf_mod23("08 123 12345678901 22").valid is None

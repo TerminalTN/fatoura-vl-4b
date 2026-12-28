@@ -11,6 +11,7 @@ Invariants (from AGENTS.md):
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass
 from enum import Enum
 from typing import Any
 
@@ -19,6 +20,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from invoice_tn.money import parse_decimal_exact, parse_millimes
 
 MAX_SUPPORTED_PAGES = 3
+
+_MF_ALPHA = "ABCDEFGHJKLMNPQRSTVWXYZ"
+_MF_WEIGHTS = (7, 6, 5, 4, 3, 2, 1)
 
 _MF_PREFIX_RE = re.compile(
     r"^(?:(?:M\.?\s*F\.?|I\.?\s*F\.?|CODE\s+T\.?\s*V\.?\s*A\.?|C\.?\s*T\.?\s*V\.?\s*A\.?|T\.?\s*V\.?\s*A\.?|MATRICULE\s+FISCAL|MAT\.?\s*FISCAL|IDENTIFIANT\s+FISCAL|SIRET|TN|المعرف\s+الجبائي|أ\.?\s*ج\.?\s*م\.?)\s*[:\-]?\s*)+(?:N[°o\.]\s*[:\-]?\s*)?",
@@ -44,9 +48,11 @@ _MF_LEADING_FULL_PREFIX_RE = re.compile(
 _MF_LEADING_NO_KEY_PREFIX_RE = re.compile(
     r"^(\d{6,7})[\s/\-]*([APBDN])[\s/\-]*([MPCNE])[\s/\-]*(\d{3})(?=[\s/\-|,;]+.+)"
 )
-# Reversed RTL order common in Tunisian ERPs: EEE / Cat / TVA / NNNNNNN / Key (e.g. "000/C/P/1606341/S" or "000MA1360534M")
-_MF_REVERSED_FULL_RE = re.compile(r"^(\d{3})([MPCNE])([APBDN])(\d{6,7})([A-Z])$")
-_MF_REVERSED_NO_KEY_RE = re.compile(r"^(\d{3})([MPCNE])([APBDN])(\d{6,7})$")
+# Reversed RTL order common in Tunisian ERPs: EEE / Cat / TVA / NNNNNNN / Key (e.g. "000/C/P/1606341/S" or "OOOMA1360534M")
+_MF_REVERSED_FULL_RE = re.compile(r"^([0-9O]{3})([MPCNE])([APBDN])(\d{6,7})([A-Z])$")
+_MF_REVERSED_NO_KEY_RE = re.compile(r"^([0-9O]{3})([MPCNE])([APBDN])(\d{6,7})$")
+# Short official 7-digit + alpha check-key format (e.g. "1739051W")
+_MF_SHORT_KEY_RE = re.compile(r"^(\d{7})([A-Z])$")
 # Plausible fallback MF shape (short 7-digit+key like "1700798E", legacy 5-digit "11111AAM000", or minor typos)
 # Rejects non-MF text such as company names, addresses, R.C. numbers ("B0123452018"), phone numbers, or RIBs.
 _MF_PLAUSIBLE_FALLBACK_RE = re.compile(
@@ -370,6 +376,7 @@ def normalize_mf(raw: str | None) -> str | None:
     m_rev_full = _MF_REVERSED_FULL_RE.match(compact)
     if m_rev_full:
         est, cat, tva, digits, key = m_rev_full.groups()
+        est = est.replace("O", "0")
         return "/".join([digits.zfill(7), key, tva, cat, est])
 
     m_no_key = _MF_NO_KEY_RE.match(compact)
@@ -380,6 +387,7 @@ def normalize_mf(raw: str | None) -> str | None:
     m_rev_no_key = _MF_REVERSED_NO_KEY_RE.match(compact)
     if m_rev_no_key:
         est, cat, tva, digits = m_rev_no_key.groups()
+        est = est.replace("O", "0")
         return "/".join([digits.zfill(7), tva, cat, est])
 
     m_no_est = _MF_NO_EST_RE.match(compact)
@@ -403,6 +411,72 @@ def normalize_mf(raw: str | None) -> str | None:
     if _MF_PLAUSIBLE_FALLBACK_RE.match(compact):
         return compact
     return None
+
+
+def compute_mf_mod23_key(digits: str) -> str:
+    """Compute the official Tunisian Matricule Fiscal Modulo 23 check letter."""
+    cleaned = digits.strip()
+    if not cleaned.isdigit() or len(cleaned) > 7:
+        raise ValueError(f"Expected 1 to 7 digits for Tunisian MF Mod23 key, got {digits!r}")
+    padded = cleaned.zfill(7)
+    total = sum(int(d) * w for d, w in zip(padded, _MF_WEIGHTS, strict=True))
+    return _MF_ALPHA[total % 23]
+
+
+@dataclass(frozen=True)
+class Mod23CheckResult:
+    valid: bool | None
+    normalized: str | None
+    expected_key: str | None
+    actual_key: str | None
+    message: str
+
+
+def check_mf_mod23(raw_mf: str | None) -> Mod23CheckResult:
+    """Verify the Tunisian Matricule Fiscal Modulo 23 check letter."""
+    norm = normalize_mf(raw_mf)
+    if not norm:
+        return Mod23CheckResult(
+            valid=None,
+            normalized=norm,
+            expected_key=None,
+            actual_key=None,
+            message="absent ou non standard",
+        )
+    digits_part: str | None = None
+    actual: str | None = None
+    if "/" in norm:
+        parts = norm.split("/")
+        if len(parts) >= 2 and len(parts[0]) == 7 and parts[0].isdigit() and len(parts[1]) == 1 and parts[1].isalpha():
+            digits_part, actual = parts[0], parts[1]
+    else:
+        m_short = _MF_SHORT_KEY_RE.match(norm)
+        if m_short:
+            digits_part, actual = m_short.groups()
+    if digits_part is None or actual is None:
+        return Mod23CheckResult(
+            valid=None,
+            normalized=norm,
+            expected_key=None,
+            actual_key=None,
+            message=f"format incomplet ({norm})",
+        )
+    expected = compute_mf_mod23_key(digits_part)
+    if actual == expected:
+        return Mod23CheckResult(
+            valid=True,
+            normalized=norm,
+            expected_key=expected,
+            actual_key=actual,
+            message=f"OK (clé {expected})",
+        )
+    return Mod23CheckResult(
+        valid=False,
+        normalized=norm,
+        expected_key=expected,
+        actual_key=actual,
+        message=f"ALERTE clé invalide (lu {actual}, attendu {expected} pour {digits_part})",
+    )
 
 
 def parse_invoice_month(raw_date: str | None) -> str | None:

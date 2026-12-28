@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fatoura-vl-4b"
-version = "0.2.0"
+version = "0.4.0"
 description = "Extraction JSON de factures tunisiennes par VLM local compact (Fatoura-VL-4B) + stockage analytique DuckDB en millimes exacts"
 readme = "README.md"
 license = { file = "LICENSE" }

@@ -10,8 +10,8 @@ from PIL import Image
 from invoice_tn.cli import ingest_directory, main as cli_main
 from invoice_tn.db import InvoiceDB
 from invoice_tn.preprocess import load_document_pages
-from invoice_tn.schema import InvoiceTN, InvoiceTotals, PartyInfo, TvaBreakdownItem
-from invoice_tn.vlm_client import SYSTEM_PROMPT, VLMClient, extract_json_payload
+from invoice_tn.schema import DocumentClass, InvoiceLine, InvoiceTN, InvoiceTotals, PartyInfo, TvaBreakdownItem
+from invoice_tn.vlm_client import SYSTEM_PROMPT, VLMClient, build_self_cascade_prompt, extract_json_payload
 
 
 def _make_mock_transport(response_content: str, *, fail_first_400: bool = False) -> httpx.MockTransport:
@@ -141,3 +141,78 @@ def test_cli_ingest_and_query_end_to_end(tmp_path: Path) -> None:
 
     with InvoiceDB(db_path) as db:
         assert db.query_anomalies("qlora-q8_0") == []
+
+
+def test_fast_mode_and_self_cascade_payloads() -> None:
+    captured: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(json.loads(request.content.decode("utf-8")))
+        inv = InvoiceTN(
+            document_class=DocumentClass.FACTURE,
+            totals=InvoiceTotals(total_ht_net="100.000", total_tva="19.000", timbre_fiscal="1.000", total_ttc="120.000"),
+        )
+        return httpx.Response(200, json={"choices": [{"message": {"content": inv.model_dump_json()}}]})
+
+    with VLMClient(transport=httpx.MockTransport(handler)) as client:
+        assert client.max_tokens == 3072
+        res_fast = client.extract_page(b"\x89PNG\r\n\x1a\n", page_number=1, total_pages=1, extract_lines=False)
+        assert res_fast.is_valid is True
+        res_p2 = client.extract_page_self_cascade(
+            b"\x89PNG\r\n\x1a\n",
+            draft_json='{"totals": {"total_ttc": "119.000"}}',
+            diagnostics=["ARITH_MISMATCH: écart 1000m"],
+            ocr_text="TOTAL HT 100.000\nTIMBRE 1.000\nNET A PAYER 120.000",
+            extract_lines=False,
+        )
+        assert res_p2.is_valid is True
+
+    assert len(captured) == 2
+    fast_text = captured[0]["messages"][1]["content"][1]["text"]
+    assert "MODE: RAPIDE" in fast_text
+    assert '"lines": []' in fast_text
+    p2_text = captured[1]["messages"][1]["content"][1]["text"]
+    assert "MODE: SELF_CORRECTION" in p2_text
+    assert "ARITH_MISMATCH" in p2_text
+    assert "l'image fait toujours foi" in p2_text
+
+
+def test_self_cascade_prompt_compacts_dense_draft_and_preserves_footer_ocr() -> None:
+    dense_lines = [
+        InvoiceLine(
+            description=f"ARTICLE EXEMPLE REF-{i:03d} DESIGNATION STANDARD",
+            quantity="2.000",
+            unit_price_ht="50.000",
+            discount="0.000",
+            fodec_applicable=False,
+            tva_rate="19%",
+            line_total_ht="100.000",
+        )
+        for i in range(45)
+    ]
+    dense_inv = InvoiceTN(
+        supplier=PartyInfo(name="STE EXEMPLE SARL", matricule_fiscal="1234567/B/A/M/000"),
+        invoice_number="FA-2026-0001",
+        invoice_date="15/01/2026",
+        totals=InvoiceTotals(total_ht_net="4500.000", total_tva="855.000", timbre_fiscal="1.000", total_ttc="5356.000"),
+        lines=dense_lines,
+    )
+    long_ocr = (
+        "STE EXEMPLE SARL\nFACTURE N° FA-2026-0001\n"
+        + ("LIGNE ARTICLE 100.000 DT\n" * 120)
+        + "PIED DE PAGE MF: 1234567/B/A/M/000 TUNIS\n"
+    )
+    prompt = build_self_cascade_prompt(
+        draft_json=dense_inv.model_dump_json(),
+        diagnostics=["MF_MISSING: vérifie le pied de page"],
+        ocr_text=long_ocr,
+        page_number=1,
+        total_pages=1,
+        extract_lines=True,
+    )
+    assert '"total_ttc":"5356.000"' in prompt
+    assert '"lines":[]' in prompt
+    assert "STE EXEMPLE SARL" in prompt
+    assert "1234567/B/A/M/000" in prompt
+    assert "[...]" in prompt
+    assert len(prompt) < 4800

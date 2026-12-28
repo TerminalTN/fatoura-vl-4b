@@ -488,11 +488,15 @@ def check_arithmetic_consistency(
                             Decimal(l_net_ht) * DEFAULT_FODEC_RATE_PCT / Decimal("100")
                         )
 
+            fodec_lines_complete = (
+                bool(fodec_by_rate_from_lines)
+                and abs(sum(fodec_by_rate_from_lines.values()) - fodec) <= max(tolerance_millimes, 5)
+            )
             for rate, base, tva_amt in parsed_rows:
                 expected_plain = round_millimes(Decimal(base) * rate / Decimal("100"))
                 candidates = [abs(expected_plain - tva_amt)]
                 if fodec > 0 and not bases_include_fodec:
-                    if rate in fodec_by_rate_from_lines:
+                    if fodec_lines_complete and rate in fodec_by_rate_from_lines:
                         tranche_fodec = fodec_by_rate_from_lines[rate]
                         expected_cascade = round_millimes(
                             Decimal(base + tranche_fodec) * rate / Decimal("100")
