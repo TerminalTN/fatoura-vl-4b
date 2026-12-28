@@ -81,6 +81,7 @@ def ingest_directory(
     dpi: int = 250,
     deskew: bool = True,
     max_side: int | None = DEFAULT_MAX_SIDE,
+    extract_lines: bool = True,
 ) -> IngestSummary:
     """Ingest a folder of PDF/image invoices through the VLM into DuckDB."""
     files = iter_document_files(input_dir)
@@ -126,6 +127,7 @@ def ingest_directory(
                             png_bytes,
                             page_number=idx,
                             total_pages=doc.page_count,
+                            extract_lines=extract_lines,
                         )
                         page_raws.append(
                             {
@@ -193,6 +195,12 @@ def main() -> None:
     help="Dimension max (px) du plus grand côté avant envoi au VLM (0 = désactivé).",
 )
 @click.option("--no-deskew", is_flag=True, default=False)
+@click.option(
+    "--fast",
+    is_flag=True,
+    default=False,
+    help="Mode rapide CPU : extrait en-têtes, totaux et TVA sans le détail des lignes (lines=[]).",
+)
 def ingest_cmd(
     input_dir: Path,
     model_version: str,
@@ -202,6 +210,7 @@ def ingest_cmd(
     dpi: int,
     max_side: int,
     no_deskew: bool,
+    fast: bool,
 ) -> None:
     """Ingère un dossier de factures (PDF/images) -> VLM -> Pydantic -> DuckDB."""
     summary = ingest_directory(
@@ -213,6 +222,7 @@ def ingest_cmd(
         dpi=dpi,
         deskew=not no_deskew,
         max_side=max_side if max_side > 0 else None,
+        extract_lines=not fast,
     )
     click.echo(
         f"Terminé : {summary.ingested}/{summary.total_files} ingérés "

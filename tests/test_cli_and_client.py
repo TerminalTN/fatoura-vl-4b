@@ -143,6 +143,43 @@ def test_cli_ingest_and_query_end_to_end(tmp_path: Path) -> None:
         assert db.query_anomalies("qlora-q8_0") == []
 
 
+def test_cli_ingest_fast_mode_sends_fast_prompt(tmp_path: Path) -> None:
+    img_dir = tmp_path / "fast_invoices"
+    img_dir.mkdir()
+    Image.new("RGB", (200, 280), color="white").save(img_dir / "facture_fast.png")
+    db_path = tmp_path / "fast.duckdb"
+    captured: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(json.loads(request.content.decode("utf-8")))
+        inv = InvoiceTN(
+            supplier=PartyInfo(name="STE RAPIDE", matricule_fiscal="1234567/B/A/M/000"),
+            invoice_date="20/02/2026",
+            totals=InvoiceTotals(total_ht_net="500.000", total_tva="95.000", timbre_fiscal="1.000", total_ttc="596.000"),
+            lines=[],
+        )
+        return httpx.Response(200, json={"choices": [{"message": {"content": inv.model_dump_json()}}]})
+
+    with VLMClient(transport=httpx.MockTransport(handler)) as client:
+        summary = ingest_directory(
+            img_dir,
+            model_version="fatoura-vl-4b-v0.4-q4_k_m",
+            db_path=db_path,
+            vlm_client=client,
+            deskew=False,
+            extract_lines=False,
+        )
+    assert summary.ingested == 1
+    assert summary.failed == 0
+    assert len(captured) == 1
+    assert "MODE: RAPIDE" in captured[0]["messages"][1]["content"][1]["text"]
+
+    runner = CliRunner()
+    res_help = runner.invoke(cli_main, ["ingest", "--help"])
+    assert res_help.exit_code == 0
+    assert "--fast" in res_help.output
+
+
 def test_fast_mode_and_self_cascade_payloads() -> None:
     captured: list[dict] = []
 

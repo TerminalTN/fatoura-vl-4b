@@ -88,7 +88,10 @@ llama-server \
 
 ### 4. Ingérer des factures PDF/images dans DuckDB & requêter
 ```bash
-# Ingérer un dossier de factures (1 fichier = 1 facture, 1-3 pages max)
+# Mode rapide CPU recommandé (~2x plus rapide, sans détail des lignes)
+invoice-tn ingest ./mes_factures/ --model-version fatoura-vl-4b-v0.4-q4_k_m --max-side 1280 --fast
+
+# Mode complet (inclut le détail des lignes d'articles `lines[]`)
 invoice-tn ingest ./mes_factures/ --model-version fatoura-vl-4b-v0.4-q4_k_m --max-side 1280
 
 # Synthèse exacte par fournisseur et par mois (DECIMAL(12,3))
